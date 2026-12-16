@@ -5,7 +5,9 @@ import pytest
 from qorovul.config import ConfigError, load, parse_duration, require_telegram, validate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz012345"
+# Fake, format-valid bot token. Built at runtime so no token-shaped literal
+# sits in the source (secret scanners flag those). Never put a real token here.
+TOKEN = "123456789:" + "x" * 35
 
 
 def test_defaults():

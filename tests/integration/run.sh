@@ -179,7 +179,10 @@ ok "environment ready"
 # ---------------------------------------------------------------------------
 step "install.sh (non-interactive)"
 
-QOROVUL_BOT_TOKEN="123456789:AAEabcdefghijklmnopqrstuvwxyz0123" QOROVUL_CHAT_ID="-1001234567890" \
+# Fake, format-valid token built at runtime (no token-shaped literal in the
+# source for secret scanners to flag). Never put a real token here.
+FAKE_TOKEN="123456789:$(printf '%033d' 0 | tr 0 x)"
+QOROVUL_BOT_TOKEN="$FAKE_TOKEN" QOROVUL_CHAT_ID="-1001234567890" \
     bash "$SRC/install.sh" || fail "install.sh failed"
 
 service_active

@@ -5,3 +5,8 @@ build/
 dist/
 .venv/
 .pytest_cache/
+
+# Local secrets: keep real tokens out of git
+.env
+.env.*
+!.env.example
