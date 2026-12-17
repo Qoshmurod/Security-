@@ -10,7 +10,7 @@ systemd service on the machine it watches and sends alerts to Telegram.
 No web UI, no database, no inbound ports, no central server. One Python process,
 about 33 MB of RAM and under 1 % of one CPU core.
 
-It watches six things:
+It watches six things, plus Docker containers when you turn that on:
 
 | Check     | Alerts when                                                           | Key               |
 |-----------|-----------------------------------------------------------------------|-------------------|
@@ -20,6 +20,7 @@ It watches six things:
 | `ssh`     | one IP reaches 20 failed SSH logins within 10 minutes                 | `ssh:203.0.113.9` |
 | `ssl`     | a domain's certificate expires within 14 days (critical within 3)     | `ssl:example.com` |
 | `ports`   | a TCP port is listening that is not on your allowlist                 | `ports:tcp/8080`  |
+| `docker`  | a container is down, crash-looping or unhealthy (off by default)     | `docker:clinika-api-1` |
 
 Alerts are **sent once**. You get a reminder only if the problem is still there
 after a cooldown (6 h by default), and a **RECOVERED** message when it clears.
@@ -339,6 +340,45 @@ or wrong-host certificate is reported as critical, with the reason.
 One alert per port, listing every address it is bound on and the user that
 owns the socket. The process name is added when permitted (see below).
 
+### `checks.docker`
+
+Off by default, because access to the Docker socket is equivalent to root.
+Turn it on after choosing one of the access options in
+[Optional: Docker containers](#optional-docker-containers).
+
+| Key                  | Default                        | Meaning |
+|----------------------|--------------------------------|---------|
+| `enabled`            | `false`                        | |
+| `host`               | `unix:///var/run/docker.sock`  | Docker socket, or `tcp://127.0.0.1:2375` for a socket proxy |
+| `containers`         | `[]`                           | Names that must be running; globs allowed (`clinika-*`). Empty: watch every container, problems only |
+| `ignore`             | `[]`                           | Names or globs never reported |
+| `severity`           | `critical`                     | Down, restarting, dead, crashed or missing |
+| `unhealthy_severity` | `warning`                      | Running, but its `HEALTHCHECK` fails |
+| `timeout`            | `10s`                          | Per API request |
+
+With **`containers` listed**, each name must match a container that is
+`running` and not `unhealthy`. A stopped, paused, restarting or dead container
+alerts, and so does a name that matches no container at all (for example after
+`docker compose down`). A glob that matches several containers checks each of
+them.
+
+With **`containers` empty**, every container is watched, but only for states
+that are always a problem: `unhealthy`, `restarting` (a crash loop), `dead`,
+and exited with an error code. A container stopped on purpose (exit code 0,
+or 130, 137, 143 from Ctrl-C, `docker kill` or `docker stop`) is left alone.
+
+Alerts wait for 2 failing checks, so `docker compose up` recreating a
+container is not reported. Qorovul makes one read-only API request per cycle
+(`GET /containers/json`) and needs neither the `docker` command nor an extra
+Python package.
+
+```yaml
+checks:
+  docker:
+    enabled: true
+    containers: [caddy, "clinika-*"]
+```
+
 ---
 
 ## CLI
@@ -387,6 +427,7 @@ capabilities, `NoNewPrivileges`, and a read-only view of the filesystem
 | SSH log, Debian/Ubuntu         | `/var/log/auth.log` (`root:adm 0640`) | member of group **`adm`** |
 | SSH log, journald (Debian 12+, AlmaLinux) | `journalctl` | member of group **`systemd-journal`** |
 | *Optional:* process name of an unexpected port | `/proc/<pid>/fd` of other users | `CAP_DAC_READ_SEARCH` + `CAP_SYS_PTRACE` |
+| *Optional:* Docker containers  | Docker Engine API                 | the Docker socket, or a read-only socket proxy |
 
 So by default the only elevated access is **read-only access to logs**, through
 standard groups. `install.sh` adds `qorovul` to `adm` and `systemd-journal` if
@@ -413,6 +454,55 @@ sudo systemctl daemon-reload && sudo systemctl restart qorovul
 
 Alerts then read `… on port 8080 (0.0.0.0), user deploy, process python3 (pid 4242)`.
 Delete the file and restart to go back.
+
+### Optional: Docker containers
+
+Qorovul only *reads* the container list, but the Docker socket itself cannot
+be limited to reading: anyone who can open it can start a privileged
+container and so control the host. Pick one of these:
+
+**A. Read-only socket proxy (recommended).** A small proxy holds the socket
+and lets through only `GET` requests for containers. Qorovul talks to it on
+the loopback address and never gets the socket. For example with
+[tecnativa/docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy):
+
+```yaml
+# docker-compose.yml
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy
+    environment:
+      CONTAINERS: 1          # allow GET /containers/*, nothing else
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:2375:2375"
+    restart: unless-stopped
+```
+
+```yaml
+# /etc/qorovul/config.yml
+checks:
+  docker:
+    enabled: true
+    host: tcp://127.0.0.1:2375
+```
+
+Keep the proxy on `127.0.0.1`. Every local user can read container details
+through it (including environment variables, which often hold passwords), so
+use it only on a server where you trust every local account.
+
+**B. Docker group.** Simpler, but it makes the `qorovul` user root-equivalent:
+if the Qorovul process were ever taken over, so would the server.
+
+```bash
+sudo usermod -aG docker qorovul
+sudo systemctl restart qorovul
+```
+
+Then set `checks.docker.enabled: true` and restart. `install.sh` never does
+either of these for you. If access is missing, you get one `docker:error`
+alert that says so.
 
 ---
 

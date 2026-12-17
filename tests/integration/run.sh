@@ -16,6 +16,7 @@ HELPER="$SRC/tests/integration/helper.py"
 QOROVUL=/usr/local/bin/qorovul
 API=18080 TLS_BAD=18443 TLS_SOON=18444 ROGUE=18999 ROGUE2=18998
 MNT=/mnt/qci-disk
+DOCKER_SOCK=/run/qci-docker.sock
 TRUST_DEB=/usr/local/share/ca-certificates/qorovul-ci.crt
 TRUST_EL=/etc/pki/ca-trust/source/anchors/qorovul-ci.crt
 PIDS=()
@@ -49,6 +50,7 @@ cleanup() {
     done
     pkill -f "http.server $ROGUE" 2>/dev/null || true
     pkill -f "http.server $ROGUE2" 2>/dev/null || true
+    rm -f "$DOCKER_SOCK"
     systemctl stop qci-dummy.service 2>/dev/null || true
     rm -f /etc/systemd/system/qci-dummy.service
     rm -rf /etc/systemd/system/qorovul.service.d
@@ -100,9 +102,17 @@ service_active() { [ "$(systemctl is-active qorovul)" = active ] || fail "qorovu
 main_pid() { systemctl show -p MainPID --value qorovul; }
 
 # ---------------------------------------------------------------------------
-step "prepare: fake Telegram API, TLS servers, dummy unit, sshd, small filesystem"
+step "prepare: fake Telegram API, TLS servers, fake Docker API, dummy unit, sshd, small filesystem"
 
 python3 "$HELPER" serve "$API" "$TG" & PIDS+=($!)
+
+containers() {  # state status -> what the fake Docker API reports for qci-web
+    printf '[{"Names": ["/qci-web"], "State": "%s", "Status": "%s"}]\n' "$1" "$2" \
+        > "$WORK/containers.json.new"
+    mv "$WORK/containers.json.new" "$WORK/containers.json"   # atomic: never a half-written file
+}
+containers running "Up 2 minutes"
+python3 "$HELPER" docker "$DOCKER_SOCK" "$WORK/containers.json" & PIDS+=($!)
 
 (
     cd "$WORK"
@@ -173,6 +183,10 @@ checks:
     interval: 10s
   ports:
     allowed: [$(python3 "$HELPER" listening)]
+  docker:
+    enabled: true
+    host: unix://$DOCKER_SOCK
+    containers: [qci-web]
 EOF
 ok "environment ready"
 
@@ -214,6 +228,7 @@ expect_state "ssl:localhost:$TLS_SOON" failing warning 'expires on [0-9-]+, days
 expect_state memory:ram failing warning 'RAM usage'
 expect_state "disk:$MNT" ok
 expect_state service:qci-dummy.service ok
+expect_state docker:qci-web ok "" 'container qci-web is running'
 [ -n "$(field disk:/ status)" ] || fail "disk:/ is not tracked"
 ok "disk:/ is tracked: $(field disk:/ message)"
 stray="$(keys_matching 'k.startswith(("ports:", "ssh:"))')"
@@ -223,9 +238,10 @@ journalctl --no-pager -u qorovul > "$WORK/journal.txt" 2>&1 || true
 grep -E "ssh: reading" "$WORK/journal.txt" | tail -1 | sed 's/^/        /' || true
 
 # ---------------------------------------------------------------------------
-step "trigger: stop a unit, open a port, fill a disk, fail SSH logins"
+step "trigger: stop a unit and a container, open a port, fill a disk, fail SSH logins"
 
 systemctl stop qci-dummy.service
+containers exited "Exited (1) 3 seconds ago"
 (cd / && exec runuser -u nobody -- python3 -m http.server "$ROGUE" --bind 0.0.0.0 >/dev/null 2>&1) &
 dd if=/dev/zero of="$MNT/fill" bs=1M count=7 status=none
 for _ in 1 2 3 4; do
@@ -238,6 +254,8 @@ expect_event alert service:qci-dummy.service 60
 expect_event alert "ports:tcp/$ROGUE" 60
 expect_event alert "disk:$MNT" 60
 expect_event alert ssh:127.0.0.1 60
+expect_event alert docker:qci-web 60
+expect_state docker:qci-web failing critical '^container qci-web is exited \(1\)$'
 expect_state service:qci-dummy.service failing critical 'qci-dummy.service is (inactive|failed)'
 expect_state "ports:tcp/$ROGUE" failing warning "port $ROGUE \\(0\\.0\\.0\\.0\\), user nobody"
 expect_state "disk:$MNT" failing warning '8[5-9]\.[0-9]% full'
@@ -249,7 +267,7 @@ step "discipline: each alert is sent once"
 
 sleep 25  # five more cycles
 ALERTED=(service:qci-dummy.service "ports:tcp/$ROGUE" "disk:$MNT" ssh:127.0.0.1 memory:ram
-         "ssl:localhost:$TLS_BAD" "ssl:localhost:$TLS_SOON")
+         "ssl:localhost:$TLS_BAD" "ssl:localhost:$TLS_SOON" docker:qci-web)
 for key in "${ALERTED[@]}"; do expect_count alert "$key" 1; done
 
 # ---------------------------------------------------------------------------
@@ -264,16 +282,18 @@ for key in "${ALERTED[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
-step "recovery: undo three of the conditions"
+step "recovery: undo four of the conditions"
 
 systemctl start qci-dummy.service
 pkill -f "http.server $ROGUE"
 rm -f "$MNT/fill"
+containers running "Up 1 second"
 expect_event recovered service:qci-dummy.service 60
 expect_event recovered "ports:tcp/$ROGUE" 60
 expect_event recovered "disk:$MNT" 60
+expect_event recovered docker:qci-web 60
 sleep 12
-for key in service:qci-dummy.service "ports:tcp/$ROGUE" "disk:$MNT"; do
+for key in service:qci-dummy.service "ports:tcp/$ROGUE" "disk:$MNT" docker:qci-web; do
     expect_count recovered "$key" 1
     expect_count alert "$key" 1
 done

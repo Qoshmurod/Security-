@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import yaml
 
 from .checks.base import SEVERITIES
+from .checks.docker import parse_host
 from .i18n import AUTO, LANGUAGES, resolve_language
 
 DEFAULT_CONFIG_PATH = "/etc/qorovul/config.yml"
@@ -188,6 +189,19 @@ def v_url(v: Any) -> str:
     return s
 
 
+def v_docker_host(v: Any) -> str:
+    s = v_nonempty_str(v)
+    parse_host(s)
+    return s
+
+
+def v_glob(v: Any) -> str:
+    s = v_nonempty_str(v).lstrip("/")
+    if not s or any(ch.isspace() for ch in s):
+        raise ValueError("%r is not a container name" % s)
+    return s
+
+
 def _common(enabled: bool = True) -> Dict[str, Any]:
     return {
         "enabled": (v_bool, enabled),
@@ -269,14 +283,24 @@ SCHEMA = {
             "ignore_loopback": (v_bool, True),
             "severity": (SEVERITY, "warning"),
         }),
+        # Off by default: access to the Docker socket is root-equivalent.
+        "docker": dict(_common(enabled=False), **{
+            "host": (v_docker_host, "unix:///var/run/docker.sock"),
+            "containers": (v_list(v_glob), []),
+            "ignore": (v_list(v_glob), []),
+            "severity": (SEVERITY, "critical"),
+            "unhealthy_severity": (SEVERITY, "warning"),
+            "timeout": (v_duration(1), 10),
+        }),
     },
 }
 
 # Per-check interval defaults that differ from the global interval.
 CHECK_INTERVAL_DEFAULTS = {"ssl": 3600.0}
 # Consecutive failing runs before the first alert.  A unit caught mid-restart
-# ("activating"/"deactivating") or still starting at boot is not an incident.
-CHECK_CONFIRM_DEFAULTS = {"service": 2}
+# ("activating"/"deactivating") or still starting at boot is not an incident,
+# and neither is a container being recreated by ``docker compose up``.
+CHECK_CONFIRM_DEFAULTS = {"service": 2, "docker": 2}
 
 
 def _apply(schema: Dict[str, Any], data: Any, path: str, errors: List[str]) -> Dict[str, Any]:

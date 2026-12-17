@@ -775,8 +775,8 @@ def test_ports_cleared_message():
 
 # =============================================================== registry
 
-def test_registry_has_exactly_the_six_checks():
-    assert sorted(REGISTRY) == ["disk", "memory", "ports", "service", "ssh", "ssl"]
+def test_registry_has_exactly_the_seven_checks():
+    assert sorted(REGISTRY) == ["disk", "docker", "memory", "ports", "service", "ssh", "ssl"]
 
 
 def test_build_checks_respects_enabled(monkeypatch):

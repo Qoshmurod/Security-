@@ -178,3 +178,27 @@ checks:
     # outside). Set false to also watch local-only services.
     ignore_loopback: true
     severity: warning
+
+  # Alert when a Docker container is down, crash-looping or unhealthy.
+  # OFF by default: access to the Docker socket is root-equivalent. Read the
+  # README section "Optional: Docker containers" before turning it on.
+  # Key: docker:<container name>
+  docker:
+    enabled: false
+    # The Docker socket, or a read-only socket proxy such as
+    # tcp://127.0.0.1:2375 (recommended, see README).
+    host: unix:///var/run/docker.sock
+    # Containers that must be running. Globs are allowed ("clinika-*").
+    # Empty: watch every container, but only for unhealthy, restarting, dead
+    # or exited with an error code (a deliberate "docker stop" is ignored).
+    containers: []
+    #  - caddy
+    #  - "clinika-*"
+    # Names or globs never reported.
+    ignore: []
+    severity: critical             # down, restarting, dead, crashed, missing
+    unhealthy_severity: warning    # running, but its HEALTHCHECK fails
+    timeout: 10s
+    # Wait for 2 failing checks, so "docker compose up" recreating a
+    # container is not reported.
+    confirm_cycles: 2

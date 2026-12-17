@@ -3,6 +3,8 @@
 
     helper.py serve PORT LOG         fake Telegram Bot API + heartbeat endpoint
     helper.py tls PORT CERT KEY      minimal TLS server on 127.0.0.1
+    helper.py docker SOCK JSON       fake Docker Engine API on a unix socket,
+                                     answering GET /containers/json with JSON
     helper.py count LOG KIND KEY     number of KIND events for KEY that were sent
     helper.py wait LOG KIND KEY SEC  exit 0 as soon as count >= 1, else 1 after SEC
     helper.py gets LOG PATH          number of GET requests to PATH
@@ -14,6 +16,7 @@ KIND is one of: alert, escalated, reminder, recovered.
 
 import html
 import json
+import os
 import re
 import socket
 import ssl
@@ -96,6 +99,42 @@ def count(log_path, kind, key):
                if pattern.match(line))
 
 
+def docker(sock_path, json_path):
+    """Fake Docker Engine API: the container list is read from a file on each request."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if not self.path.startswith("/containers/json"):
+                self.send_error(404)
+                return
+            with open(json_path, "rb") as fh:
+                body = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    class UnixServer(HTTPServer):
+        address_family = socket.AF_UNIX
+
+        def server_bind(self):
+            self.socket.bind(self.server_address)
+
+        def get_request(self):
+            return self.socket.accept()[0], ("local", 0)
+
+    if os.path.exists(sock_path):
+        os.unlink(sock_path)
+    server = UnixServer(sock_path, Handler)
+    # World-writable on purpose: the test is about reaching a socket from the
+    # hardened unit, not about how access is granted.
+    os.chmod(sock_path, 0o666)
+    server.serve_forever()
+
+
 def listening():
     ports = set()
     for path in ("/proc/net/tcp", "/proc/net/tcp6"):
@@ -117,6 +156,8 @@ def main(argv):
         serve(int(argv[2]), argv[3])
     elif cmd == "tls":
         tls(int(argv[2]), argv[3], argv[4])
+    elif cmd == "docker":
+        docker(argv[2], argv[3])
     elif cmd == "count":
         print(count(argv[2], argv[3], argv[4]))
     elif cmd == "wait":

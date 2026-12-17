@@ -9,7 +9,7 @@ Telegram'a gönderir.
 Web arayüzü, veritabanı, açık gelen port ya da merkezi sunucu yoktur. Tek bir
 Python süreci, yaklaşık 33 MB bellek ve bir işlemci çekirdeğinin %1'inden azı.
 
-Qorovul altı şeyi izler:
+Qorovul altı şeyi, açılırsa Docker konteynerlerini de izler:
 
 | Denetim   | Ne zaman uyarır | Anahtar |
 |-----------|-----------------|---------|
@@ -19,6 +19,9 @@ Qorovul altı şeyi izler:
 | `ssh`     | tek bir IP 10 dakikada 20 başarısız girişe ulaştığında | `ssh:203.0.113.9` |
 | `ssl`     | alan adı sertifikası 14 gün içinde dolacaksa (3 gün içinde kritik) | `ssl:example.com` |
 | `ports`   | izin listesinde olmayan bir TCP portu dinlemeye başladığında | `ports:tcp/8080` |
+| `docker`  | bir konteyner durduğunda, sürekli yeniden başladığında veya unhealthy olduğunda (varsayılan olarak kapalı) | `docker:clinika-api-1` |
+
+Docker kontrolü varsayılan olarak kapalıdır, çünkü Docker soketine erişim root yetkisine eşittir. Açmadan önce İngilizce README’deki [Optional: Docker containers](README.md#optional-docker-containers) bölümünü okuyun; orada daha güvenli, salt okunur bir soket proxy yöntemi anlatılıyor.
 
 Her uyarı **bir kez** gönderilir. Sorun cooldown süresinden (varsayılan 6 sa)
 sonra da sürüyorsa hatırlatma gelir; sorun giderildiğinde **DÜZELDİ** mesajı gelir.

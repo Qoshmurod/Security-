@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 — 2026-12-17
+
+### Added
+- `docker` check: alerts when a container is down, crash-looping, dead,
+  exited with an error code, or unhealthy. List the containers that must run
+  (globs such as `clinika-*` work), or leave the list empty to watch every
+  container for problems only. Off by default.
+- Talks to the Docker Engine API directly over the unix socket or over TCP to
+  a read-only socket proxy. One `GET /containers/json` per cycle; no docker
+  CLI and no new Python dependency.
+- README: how to give Qorovul Docker access, with a read-only socket proxy
+  (recommended) or the `docker` group, and what each one risks.
+- Docker messages in all 14 languages.
+
 ## 1.1.1 — 2026-11-17
 
 - Tested on Ubuntu 26.04 LTS (Python 3.14, systemd 259, OpenSSH 10.2, uutils

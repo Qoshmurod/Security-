@@ -5,6 +5,7 @@ from typing import Any, Dict, List
 from ..i18n import get_translator
 from .base import SEVERITIES, Check, CheckResult, severity_rank
 from .disk import DiskCheck
+from .docker import DockerCheck
 from .memory import MemoryCheck
 from .ports import PortsCheck
 from .service import ServiceCheck
@@ -18,6 +19,7 @@ REGISTRY = {
     "ssh": SSHCheck,
     "ssl": SSLCheck,
     "ports": PortsCheck,
+    "docker": DockerCheck,
 }
 
 

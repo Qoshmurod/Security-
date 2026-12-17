@@ -8,7 +8,7 @@ oʻzida systemd xizmati sifatida ishlaydi va ogohlantirishlarni Telegramga yubor
 Veb-interfeys, maʼlumotlar bazasi, ochiq kiruvchi port yoki markaziy server yoʻq.
 Bitta Python jarayoni, taxminan 33 MB xotira va protsessorning 1% dan kami.
 
-Qorovul oltita narsani kuzatadi:
+Qorovul oltita narsani, yoqilsa Docker konteynerlarini ham kuzatadi:
 
 | Tekshiruv | Qachon ogohlantiradi | Kalit |
 |-----------|----------------------|-------|
@@ -18,6 +18,9 @@ Qorovul oltita narsani kuzatadi:
 | `ssh`     | bitta IP 10 daqiqada 20 marta muvaffaqiyatsiz kirishga urinsa | `ssh:203.0.113.9` |
 | `ssl`     | domen sertifikatining muddati 14 kun ichida tugasa (3 kun ichida — kritik) | `ssl:example.com` |
 | `ports`   | ruxsat roʻyxatida yoʻq TCP port tinglay boshlasa | `ports:tcp/8080` |
+| `docker`  | konteyner toʻxtasa, qayta-qayta ishga tushib qulasa yoki nosogʻlom boʻlsa (sukut boʻyicha oʻchiq) | `docker:clinika-api-1` |
+
+Docker tekshiruvi sukut boʻyicha oʻchiq, chunki Docker soketiga kirish huquqi root huquqiga teng. Uni yoqishdan oldin inglizcha README’dagi [Optional: Docker containers](README.md#optional-docker-containers) boʻlimini oʻqing: u yerda xavfsizroq, faqat oʻqish uchun ishlaydigan socket proxy usuli tushuntirilgan.
 
 Har bir ogohlantirish **bir marta** yuboriladi. Muammo cooldown vaqtidan keyin
 (sukut boʻyicha 6 soat) ham saqlanib qolsa, eslatma keladi. Muammo bartaraf

@@ -24,7 +24,7 @@ SAMPLE = {"severity": "WARNING", "time": "2026-11-16 14:03", "duration": "2h 5m"
           "reason": "self-signed certificate", "port": 8080, "addresses": "0.0.0.0",
           "processes": "nginx (pid 1)", "check": "ssh", "version": "1.1.0",
           "checks": 6, "failing": 1, "errors": 0, "path": "/var/lib/qorovul/state.json",
-          "keys": 9}
+          "keys": 9, "name": "clinika-api-1"}
 
 
 def placeholders(template):
